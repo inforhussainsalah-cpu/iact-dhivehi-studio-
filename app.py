@@ -1,5 +1,5 @@
 """
-IACT Dhivehi Studio v2.4 — All-in-One Single-File PWA (Backend + Frontend + Gemini OCR + Mobile Install)
+IACT Dhivehi Studio v2.5 — All-in-One Single-File PWA (Backend + Frontend + Gemini OCR + Mobile Install)
 
 Install packages (1 line):
   pip install fastapi "uvicorn[standard]" python-multipart pymupdf python-docx httpx pillow pydantic
@@ -36,7 +36,7 @@ import fitz  # PyMuPDF
 import httpx
 from PIL import Image, ImageDraw
 
-app = FastAPI(title="IACT Dhivehi Studio Engine (All-in-One PWA)", version="2.4.0")
+app = FastAPI(title="IACT Dhivehi Studio Engine (All-in-One PWA)", version="2.5.0")
 
 raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
 allowed_origins = ["*"] if raw_origins == "*" else [o.strip() for o in raw_origins.split(",") if o.strip()]
@@ -99,7 +99,7 @@ PWA_MANIFEST = {
     ],
 }
 
-SW_JS = r"""const CACHE_NAME = "iact-dhivehi-studio-v2-4";
+SW_JS = r"""const CACHE_NAME = "iact-dhivehi-studio-v2-5";
 const APP_SHELL = ["/", "/manifest.json", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -154,11 +154,12 @@ HTML_UI = r"""<!DOCTYPE html>
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
   <link rel="apple-touch-icon" href="/icon-192.png" />
-  <title>IACT ދިވެހި ސްޓޫޑިއޯ v2.4 (PWA)</title>
-  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thaana:wght@400;600;700&display=swap" rel="stylesheet">
+  <title>IACT ދިވެހި ސްޓޫޑިއޯ v2.5 (PWA)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    body { font-family: 'Noto Sans Thaana', sans-serif; background: #071F17; color: #F8FAFC; }
+    :root { --studio-font: system-ui, -apple-system, 'Faruma', 'MV Faseyha', 'MV Boli', sans-serif; }
+    body { font-family: var(--studio-font); background: #071F17; color: #F8FAFC; }
+    #docEditor { font-family: var(--studio-font); }
     .card { background: #0D2F24; border: 1px solid #1B4D3E; }
     .tab-active { background: #F59E0B; color: #020617; font-weight: 700; }
   </style>
@@ -168,7 +169,7 @@ HTML_UI = r"""<!DOCTYPE html>
   <!-- މަތީ ބާރ -->
   <header class="max-w-6xl mx-auto flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-emerald-900">
     <div>
-      <h1 class="text-xl md:text-2xl font-bold text-amber-400">IACT ދިވެހި ސްޓޫޑިއޯ <span class="text-xs text-emerald-300">v2.4</span></h1>
+      <h1 class="text-xl md:text-2xl font-bold text-amber-400">IACT ދިވެހި ސްޓޫޑިއޯ <span class="text-xs text-emerald-300">v2.5</span></h1>
       <p class="text-xs text-emerald-200">ފޮޓޯ، ލިޔުން، ސްކޭން OCR، އަދި މޮބައިލް PWA އެޕް</p>
     </div>
     <div class="flex flex-wrap gap-2 text-xs md:text-sm">
@@ -255,6 +256,17 @@ HTML_UI = r"""<!DOCTYPE html>
       <div class="flex flex-wrap justify-between items-center gap-2">
         <h2 class="text-base font-bold text-amber-300">ލިޔުން (PDF / Word)</h2>
         <div class="flex flex-wrap gap-1.5 text-xs">
+          <select id="fontSelect" onchange="changeFont(this.value)" class="px-2 py-1.5 rounded bg-emerald-950 border border-emerald-700 text-amber-200 text-xs">
+            <option value="system">ފޯނުގެ ފޮންޓް (އަސްލު)</option>
+            <option value="Faruma">Faruma</option>
+            <option value="MV Faseyha">MV Faseyha</option>
+            <option value="MV Waheed">MV Waheed</option>
+            <option value="MV Boli">MV Boli</option>
+          </select>
+          <label class="px-2.5 py-1.5 rounded bg-emerald-900 hover:bg-emerald-800 cursor-pointer" title="އަމިއްލަ ފޮންޓް ފައިލް ލާ">
+            ފޮންޓް ލާ
+            <input type="file" accept=".ttf,.otf,.woff,.woff2" class="hidden" onchange="loadCustomFont(event)" />
+          </label>
           <button onclick="undoDoc()" class="px-2.5 py-1.5 rounded bg-emerald-900 hover:bg-emerald-800">↩ ފަހަތަށް</button>
           <button onclick="redoDoc()" class="px-2.5 py-1.5 rounded bg-emerald-900 hover:bg-emerald-800">↪ ކުރިއަށް</button>
           <button onclick="loadLetterTemplate()" class="px-2.5 py-1.5 rounded bg-emerald-800 hover:bg-emerald-700">ރަސްމީ ސިޓީ</button>
@@ -417,9 +429,52 @@ HTML_UI = r"""<!DOCTYPE html>
       }
     }
 
+    let selectedWordFont = "Faruma";
+    let customFontFaceCss = "";
+
+    function changeFont(choice) {
+      const root = document.documentElement;
+      if (choice === "system") {
+        root.style.setProperty("--studio-font", "system-ui, -apple-system, 'Faruma', 'MV Faseyha', 'MV Boli', sans-serif");
+        selectedWordFont = "Faruma";
+      } else {
+        root.style.setProperty("--studio-font", `'${choice}', system-ui, -apple-system, 'Faruma', 'MV Boli', sans-serif`);
+        selectedWordFont = choice;
+      }
+      try { localStorage.setItem("iact_font_choice", choice); } catch (e) {}
+    }
+
+    async function loadCustomFont(e) {
+      const file = e.target.files[0];
+      e.target.value = "";
+      if (!file) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const fontName = "CustomDhivehiFont";
+        const face = new FontFace(fontName, buf);
+        await face.load();
+        document.fonts.add(face);
+        document.documentElement.style.setProperty("--studio-font", `'${fontName}', system-ui, sans-serif`);
+        // Build data URL for PDF print window as well
+        const reader = new FileReader();
+        reader.onload = () => {
+          customFontFaceCss = `@font-face { font-family: '${fontName}'; src: url('${reader.result}'); }`;
+        };
+        reader.readAsDataURL(file);
+        showBanner(`އަމިއްލަ ފޮންޓް (${file.name}) ލޯޑުކުރެވިއްޖެ ✓`, "info");
+      } catch (err) {
+        showBanner("ފޮންޓް ފައިލް ލޯޑުކުރުމުގައި މައްސަލައެއް ދިމާވެއްޖެ.", "error");
+      }
+    }
+
     window.addEventListener("DOMContentLoaded", () => {
       const saved = localStorage.getItem("iact_saved_doc");
       if (saved) docEditor.innerHTML = sanitizeHTML(saved);
+      const savedFont = localStorage.getItem("iact_font_choice");
+      if (savedFont && document.getElementById("fontSelect")) {
+        document.getElementById("fontSelect").value = savedFont;
+        changeFont(savedFont);
+      }
       pushHistory(docEditor.innerHTML);
       applyResponsivePanels();
     });
@@ -873,7 +928,7 @@ HTML_UI = r"""<!DOCTYPE html>
         const res = await fetch(`${API_BASE}/api/export-docx`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: "IACT-Dhivehi-Doc", blocks })
+          body: JSON.stringify({ title: "IACT-Dhivehi-Doc", font_name: selectedWordFont, blocks })
         });
         if (!res.ok) {
           const errData = await res.json().catch(() => ({}));
@@ -896,7 +951,8 @@ HTML_UI = r"""<!DOCTYPE html>
       const win = window.open("", "", "width=800,height=900");
       if (!win) return showBanner("ޕޮޕް-އަޕް ވިންޑޯ ހުޅުވޭނެ ގޮތެއް ނުވި.", "error");
       const safeBody = sanitizeHTML(docEditor.innerHTML);
-      const htmlDoc = `<!DOCTYPE html><html lang="dv" dir="rtl"><head><meta charset="UTF-8"><title>IACT PDF</title><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thaana:wght@400;600;700&display=swap" rel="stylesheet"><style>body{font-family:'Noto Sans Thaana',sans-serif;padding:32px;line-height:2;color:#0f172a;}</style></head><body>${safeBody}</body></html>`;
+      const activeFont = getComputedStyle(document.documentElement).getPropertyValue("--studio-font") || "system-ui, 'Faruma', 'MV Boli', sans-serif";
+      const htmlDoc = `<!DOCTYPE html><html lang="dv" dir="rtl"><head><meta charset="UTF-8"><title>IACT PDF</title><style>${customFontFaceCss} body{font-family:${activeFont};padding:32px;line-height:2;color:#0f172a;}</style></head><body>${safeBody}</body></html>`;
       win.document.open();
       win.document.write(htmlDoc);
       win.document.close();
@@ -920,6 +976,7 @@ class DocBlock(BaseModel):
 
 class DocExportRequest(BaseModel):
     title: str = "IACT-Dhivehi-Doc"
+    font_name: str = "Faruma"
     blocks: list[DocBlock] = []
 
 
@@ -957,7 +1014,7 @@ def generate_pwa_icon(size: int) -> bytes:
     return buf.getvalue()
 
 
-def apply_rtl_run(run, font_name: str = "Noto Sans Thaana", bold: bool = False, size_pt: int | None = None):
+def apply_rtl_run(run, font_name: str = "Faruma", bold: bool = False, size_pt: int | None = None):
     run.bold = bold
     if size_pt:
         run.font.size = Pt(size_pt)
@@ -1162,6 +1219,7 @@ def _parse_document_sync(content: bytes, filename: str) -> dict:
 
 def _build_docx_sync(req: DocExportRequest) -> bytes:
     document = docx.Document()
+    word_font = re.sub(r"[^A-Za-z0-9 _-]", "", (req.font_name or "Faruma").strip())[:40] or "Faruma"
     image_count = 0
     total_image_bytes = 0
 
@@ -1172,13 +1230,13 @@ def _build_docx_sync(req: DocExportRequest) -> bytes:
                 continue
             p = document.add_paragraph()
             apply_rtl_paragraph(p, space_after_pt=8)
-            apply_rtl_run(p.add_run(text), bold=True, size_pt=16)
+            apply_rtl_run(p.add_run(text), font_name=word_font, bold=True, size_pt=16)
 
         elif block.type == "paragraph":
             for line in [ln.strip() for ln in block.content.splitlines() if ln.strip()]:
                 p = document.add_paragraph()
                 apply_rtl_paragraph(p, space_after_pt=6)
-                apply_rtl_run(p.add_run(line), bold=False, size_pt=12)
+                apply_rtl_run(p.add_run(line), font_name=word_font, bold=False, size_pt=12)
 
         elif block.type in ("image", "signature"):
             image_count += 1
@@ -1239,7 +1297,7 @@ async def serve_icon_512():
 @app.get("/api/health")
 async def health_check():
     ocr_ready = bool(os.getenv("GEMINI_API_KEY", GEMINI_API_KEY).strip())
-    return {"status": "ok", "engine": "IACT-DMP", "version": "2.4.0", "pwa": True, "ocr_enabled": ocr_ready}
+    return {"status": "ok", "engine": "IACT-DMP", "version": "2.5.0", "pwa": True, "ocr_enabled": ocr_ready}
 
 
 @app.post("/api/ingest-document")
@@ -1335,7 +1393,7 @@ async def search_images(q: str = Query(..., min_length=1, max_length=120)):
     }
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-            resp = await client.get(url, params=params, headers={"User-Agent": "IACT-Dhivehi-Studio/2.4"})
+            resp = await client.get(url, params=params, headers={"User-Agent": "IACT-Dhivehi-Studio/2.5"})
             resp.raise_for_status()
             data = resp.json()
     except Exception:
@@ -1357,7 +1415,7 @@ async def proxy_image(url: str = Query(...)):
         raise HTTPException(status_code=403, detail="ހުއްދަ ނެތް ޑޮމެއިންއެއްގެ ފޮޓޯއެއް")
     try:
         async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
-            async with client.stream("GET", url, headers={"User-Agent": "IACT-Dhivehi-Studio/2.4"}) as resp:
+            async with client.stream("GET", url, headers={"User-Agent": "IACT-Dhivehi-Studio/2.5"}) as resp:
                 if resp.status_code != 200:
                     raise HTTPException(status_code=400, detail="ފޮޓޯ ލޯޑެއް ނުކުރެވުނު")
                 content_type = resp.headers.get("content-type", "")
